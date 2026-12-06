@@ -1,7 +1,7 @@
 // Resolve a transport directive to an actual occurrence. Generic old cards keep
 // their read-only PWA recovery; new LINE input can open a server-bound preview.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { parseTransportAssignmentText } from "../_shared/transportAssignmentIntent.ts";
+import { parseTransportAssignmentReport, parseTransportAssignmentText } from "../_shared/transportAssignmentIntent.ts";
 import { isPickupAssignmentChangeText } from "./lineIntent.ts";
 export {
   parseTransportAssignmentText,
@@ -13,7 +13,7 @@ export type LineTransportAssignmentResult =
   // The caller must continue to its existing canonical pickup request path;
   // it must not build an AI task/request draft first.
   | { kind: "legacy_pickup" }
-  | { kind: "review"; taskId: string; assigneeUserId: string; expectedRevision: number }
+  | { kind: "review"; taskId: string; assigneeUserId: string; expectedRevision: number; changeReported?: true }
   // Handled, including every failure. Do not fall through to generic creation.
   | { kind: "reply"; text: string };
 
@@ -118,7 +118,7 @@ export async function resolveLineTransportAssignment(
   ctx: Context,
   text: string,
 ): Promise<LineTransportAssignmentResult> {
-  const intent = parseTransportAssignmentText(text, ctx.now);
+  const intent = parseTransportAssignmentReport(text, ctx.now) ?? parseTransportAssignmentText(text, ctx.now);
   if (!intent) return { kind: "not_applicable" };
   const noun = intent.code === "dropoff" ? "送り" : "お迎え";
   const date = ctx.scheduledDateOverride === undefined
@@ -231,7 +231,7 @@ export async function resolveLineTransportAssignment(
       return safeReply(ctx, date, `現在の${noun}担当を確認できませんでした。`);
     }
     if (
-      !ctx.forceReview && !intent.agreementReported &&
+      !ctx.forceReview && !intent.agreementReported && !intent.changeReported &&
       intent.code === "pickup" &&
       task.planned_assignee_id === ctx.actorId &&
       target.user_id !== ctx.actorId && isPickupAssignmentChangeText(text)
@@ -243,7 +243,7 @@ export async function resolveLineTransportAssignment(
       return safeReply(
         ctx,
         date,
-        `${title}\nすでに${roleLabel(target, ctx.actorId)}担当です。`,
+        `${title}\nおうちノートではすでに${roleLabel(target, ctx.actorId)}担当です。`,
       );
     }
     if (ctx.nativePreview && !ctx.forceReview) {
@@ -255,6 +255,7 @@ export async function resolveLineTransportAssignment(
         taskId: task.id,
         assigneeUserId: target.user_id,
         expectedRevision: task.revision,
+        ...(intent.changeReported ? { changeReported: true } : {}),
       };
     }
     const url = link(ctx, date, task.id, target.user_id);

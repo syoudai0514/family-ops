@@ -6,6 +6,8 @@ export type TransportAssignmentIntent = {
   scheduledDate: string | null;
   /** Reported context only; a later explicit confirmation still selects consent. */
   agreementReported?: true;
+  /** An arrangement reported in the past tense, awaiting confirmation in the app. */
+  changeReported?: true;
 };
 
 const DATE =
@@ -18,6 +20,12 @@ const VERB =
   `${CHANGE}|やります|やる|担当します|引き受けます|お願い(?:します)?|代わって(?:ください|下さい)?|交代して(?:ください|下さい)?|変われ`;
 const ASSIGNMENT = new RegExp(
   `^${DATE}(?:保育園の)?(送り|おくり|お?迎え|むかえ)(?:の?担当)?(?:は|を)?(?:(${TARGET})(?:に|へ|が|で))?(${VERB})$`,
+  "u",
+);
+const REPORTED_CHANGE = new RegExp(
+  `^(${DATE})[、,]?(?:保育園の)?(送り|おくり|お?迎え|お?むかえ)(?:の?担当)?(?:は|を|が|[、,])?(${TARGET})` +
+    "(?:(?:に|へ)(?:(?:変更して|変えて|代わって)(?:もらいました|もらった|くれました|くれた)|(?:変更に)?な(?:りました|った)|変更(?:しました|した)|変わ(?:りました|った))|" +
+    "が(?:行く|いく|担当する|やる)ことにな(?:りました|った))(?:よ)?$",
   "u",
 );
 const AGREEMENT =
@@ -34,6 +42,29 @@ function targetFor(who: string): TransportAssignmentCorrection["target"] {
   if (/^(?:パパ|お父さん|おとうさん|父さん|父親|父)$/u.test(who)) return "papa";
   if (/^(?:ママ|お母さん|おかあさん|母さん|母親|母)$/u.test(who)) return "mama";
   return "partner";
+}
+
+/** A complete standalone report names an existing leg; it never confirms a write. */
+export function parseTransportAssignmentReport(
+  text: string,
+  now = new Date(),
+): TransportAssignmentIntent | null {
+  const value = text.normalize("NFKC").trim().replace(/\s+/gu, "")
+    .replace(/[。.!！]+$/u, "");
+  if (!value || value.length > 150 || /[?？「」『』]/u.test(value)) return null;
+  const match = value.match(REPORTED_CHANGE);
+  if (!match) return null;
+  const [, date, leg, who] = match;
+  return {
+    code: /^(?:送り|おくり)$/u.test(leg) ? "dropoff" : "pickup",
+    target: targetFor(who),
+    scheduledDate: resolveJapanesePickupDate(
+      date.replace(/きょう/gu, "今日").replace(/あした/gu, "明日").replace(/あさって/gu, "明後日"),
+      now,
+      { keepMonthDayInCurrentYear: true },
+    ),
+    changeReported: true,
+  };
 }
 
 /**

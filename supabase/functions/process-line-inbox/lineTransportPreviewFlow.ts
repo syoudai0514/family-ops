@@ -123,7 +123,10 @@ function subject(row: Preview): string {
   return `${date}${time} ${row.code === "dropoff" ? "送り" : "お迎え"}`;
 }
 
-function confirmationText(row: Preview): string {
+function confirmationText(row: Preview, changeReported = false): string {
+  if (changeReported) {
+    return `担当変更の確認\n${subject(row)}\n${row.current_label} → ${row.target_label}（今回だけ）\n\n話し合って決めた担当を、おうちノートにも反映しますか？\n下のボタンで、当日の送迎と連動する家事の担当を更新できます。`;
+  }
   return `担当変更の確認\n${
     subject(row)
   }\n現在: ${row.current_label} → 変更後: ${row.target_label}\n適用範囲: 今回だけ\n\n担当はまだ変更していません。\n2人で話し合い済みなら、下の「2人で調整済み・変更する」を押してください。その日の送迎担当と、連動する未完了の家事を変更します。いつもの曜日ルールや他の日は変わりません。\nまだ話し合っていない場合は、先に相手と調整してください。`;
@@ -190,6 +193,7 @@ export async function openLineTransportPreview(
     taskId: string;
     assigneeUserId: string;
     expectedRevision: number;
+    changeReported?: true;
   },
 ): Promise<void> {
   const response = await rpc(
@@ -226,7 +230,7 @@ export async function openLineTransportPreview(
     );
     return;
   }
-  await ctx.reply(confirmationText(row), actions(row));
+  await ctx.reply(confirmationText(row, input.changeReported), actions(row));
 }
 
 function recentAssistant(
@@ -285,7 +289,7 @@ export async function handleLineTransportPreviewText(
   if (!nativeContext && !oldContext) return false;
   if (
     response.error || !row || !nativeContext ||
-    ![confirmationText(row), notAgreedText(row)].includes(previous)
+    ![confirmationText(row), confirmationText(row, true), notAgreedText(row)].includes(previous)
   ) {
     await ctx.reply(MISSING_TARGET);
     return true;

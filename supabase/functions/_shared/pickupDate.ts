@@ -26,7 +26,7 @@ function validIsoDate(year: number, month: number, day: number): string | null {
   return candidate.toISOString().slice(0, 10);
 }
 
-function explicitPickupDate(text: string, now: Date): string | null {
+function explicitPickupDate(text: string, now: Date, keepMonthDayInCurrentYear: boolean): string | null {
   const normalized = text.normalize('NFKC');
   const current = tokyoDateParts(now);
 
@@ -49,12 +49,16 @@ function explicitPickupDate(text: string, now: Date): string | null {
   const day = Number(match[2]);
   let candidate = validIsoDate(current.year, month, day);
   if (!candidate) return null;
-  if (candidate < current.iso) candidate = validIsoDate(current.year + 1, month, day);
+  if (candidate < current.iso && !keepMonthDayInCurrentYear) candidate = validIsoDate(current.year + 1, month, day);
   return candidate;
 }
 
 /** Resolve only dates that can be safely determined without asking a follow-up. */
-export function resolveJapanesePickupDate(text: string, now = new Date()): string | null {
+export function resolveJapanesePickupDate(
+  text: string,
+  now = new Date(),
+  { keepMonthDayInCurrentYear = false } = {},
+): string | null {
   const normalized = text.normalize('NFKC');
   const current = tokyoDateParts(now);
 
@@ -70,7 +74,7 @@ export function resolveJapanesePickupDate(text: string, now = new Date()): strin
       .slice(0, 10);
   }
 
-  const explicit = explicitPickupDate(normalized, now);
+  const explicit = explicitPickupDate(normalized, now, keepMonthDayInCurrentYear);
   if (relative && explicit) return relative === explicit ? relative : null;
   if (explicit) return explicit;
   if (relative) return relative;

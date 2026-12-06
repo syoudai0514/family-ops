@@ -6,6 +6,16 @@ import {
 
 const NOW = new Date("2026-10-21T04:22:00Z");
 
+Deno.test("a misclassified pickup report cannot confirm as handover, task, or request even with a generic title", () => {
+  const raw_text = "今日の迎えはママに変更してもらいました";
+  for (const type of ["handover_create", "task_create_once", "request_create"]) {
+    assertEquals(detectTransportAssignmentPending(type, { raw_text, title: "予定" }, NOW)?.intent.target, "mama");
+  }
+  assertEquals(detectTransportAssignmentPending("handover_create", {
+    raw_text: `「${raw_text}」と共有して`, title: "予定",
+  }, NOW), null);
+});
+
 Deno.test("transport draft guard recognizes the original father pickup request regardless of the model's year", () => {
   const raw_text = "11/5の迎えを父に変更して。合意済みです。";
   assertEquals(

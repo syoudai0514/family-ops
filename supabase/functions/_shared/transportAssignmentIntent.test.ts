@@ -1,10 +1,41 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   parseTransportAssignmentCorrection,
+  parseTransportAssignmentReport,
   parseTransportAssignmentText,
 } from "./transportAssignmentIntent.ts";
 
 const NOW = new Date("2026-10-21T04:22:00Z");
+
+Deno.test("transport reports resolve the reported date and assignee in Tokyo", () => {
+  const event = new Date("2026-12-06T23:38:00Z");
+  for (const text of [
+    "今日の迎えはママに変更してもらいました",
+    "今日のお迎えをママに変えてくれた。",
+    "今日の迎えはママに変更になりました",
+    "きょうのお迎えはお母さんが行くことになった",
+    "今日、おむかえはママに変えてもらったよ。",
+  ]) {
+    assertEquals(parseTransportAssignmentReport(text, event), {
+      code: "pickup", target: "mama", scheduledDate: "2026-12-07", changeReported: true,
+    }, text);
+  }
+  assertEquals(parseTransportAssignmentReport("12/6の送りはパパに代わってもらった", event), {
+    code: "dropoff", target: "papa", scheduledDate: "2026-12-06", changeReported: true,
+  });
+  assertEquals(parseTransportAssignmentReport("お迎えは私が担当することになりました", event)?.scheduledDate, null);
+});
+
+Deno.test("transport reports do not absorb questions, negations, quotations, or requests to share", () => {
+  for (const text of [
+    "今日の迎えはママに変更してもらいましたか",
+    "今日の迎えはママに変更してもらっていません",
+    "今日の迎えはママに変更してもらいました？",
+    "『今日の迎えはママに変更してもらいました』とメモして",
+    "今日の迎えはママに変更してもらいました。夕飯も相談したい",
+    "今日の迎えはママに変更してもらったら助かる",
+  ]) assertEquals(parseTransportAssignmentReport(text, NOW), null, text);
+});
 
 Deno.test("transport: the exact father message resolves November 5 in the sender's year", () => {
   for (const text of [
