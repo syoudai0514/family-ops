@@ -310,7 +310,7 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
       genericPending = { raw_text: "今日の迎えはママに変更してもらいました" };
       await run("", `action=confirm_pending&pending_action_id=${pendingId}`);
       assertNoGenericMutation();
-      assertStringIncludes(rendered(), "このカードでは送り・お迎えの担当を変更できません");
+      assertStringIncludes(rendered(), "このカードから送り・お迎えの担当は変更できません");
     });
     await t.step("an invented transport title from the model cannot pass the generic creation boundary", async () => {
       seed();

@@ -1988,7 +1988,7 @@ if (fields.action === "resolve_multi_duplicate" && fields.pending_action_id && f
     // classification evidence only, including old cards with an invented year.
     if (detectTransportAssignmentPending(pending.action_type, pending.normalized_payload, lineEventClock(item))) {
       await sendConfirmation(client, item, actor,
-        "このカードでは送り・お迎えの担当を変更できません。送信・登録はしていません。「今日のお迎えをママに変更」のように、日付と変更後の担当をもう一度送ってください。");
+        "このカードから送り・お迎えの担当は変更できません。送信・登録はしていません。「今日のお迎えをママに変更」のように、日付と変更後の担当をもう一度送ってください。");
       return;
     }
     const { error } = await client.rpc("server_tx_confirm_pending_action", { p_actor_id: actor.user_id, p_pending_action_id: fields.pending_action_id });
