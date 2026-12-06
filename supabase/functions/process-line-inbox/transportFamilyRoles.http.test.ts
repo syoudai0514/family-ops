@@ -30,8 +30,10 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
   const pickupDefinition = "51000000-0000-4000-8000-000000000001";
   const previewId = "61000000-0000-4000-8000-000000000001";
   const pendingId = "71000000-0000-4000-8000-000000000001";
-  const targetDate = "2026-11-05";
   const baseTime = Date.parse("2026-10-21T04:24:53Z");
+  let targetDate = "2026-11-05";
+  let eventTime = baseTime;
+  let currentAssignee = mama;
   let message = "";
   let postback: string | null = null;
   let event = 0;
@@ -82,7 +84,7 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
         switch (rpc) {
           case "server_tx_claim_webhook_inbox_batch": result = [{ id: `family-inbox-${event}`, provider_event_id: `family-event-${event}`,
             source_external_user_id: "test-family-line-user", attempts: 1, lease_token: "test-lease", payload: {
-              type: postback ? "postback" : "message", timestamp: baseTime + event * 1_000, replyToken: "test-reply",
+              type: postback ? "postback" : "message", timestamp: eventTime + event * 1_000, replyToken: "test-reply",
               ...(postback ? { postback: { data: postback } } : { message: { type: "text", text: message } }),
             } }]; break;
           case "server_tx_line_request_context": return Promise.resolve(Response.json(null));
@@ -90,7 +92,8 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
           case "server_tx_prepare_line_transport_assignment_v1": result = {
             id: previewId, status: "draft", household_id: household, actor_id: papa,
             task_id: task, scheduled_date: targetDate, due_at: `${targetDate}T18:20:00+09:00`, title: "お迎え", code: "pickup",
-            current_assignee_user_id: mama, assignee_user_id: papa, current_label: "ママ", target_label: "パパ",
+            current_assignee_user_id: currentAssignee, assignee_user_id: body.p_assignee_user_id,
+            current_label: currentAssignee === papa ? "パパ" : "ママ", target_label: body.p_assignee_user_id === mama ? "ママ" : "パパ",
             expected_revision: 7, expires_at: new Date(Date.now() + 15 * 60_000).toISOString(), result: null,
           }; break;
           case "server_read_line_transport_assignment_preview_v1": result = null; break;
@@ -133,7 +136,7 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
         return Promise.resolve(Response.json(Array.from({ length: occurrenceCount }, (_, index) => ({
           id: index === 0 ? task : "41000000-0000-4000-8000-000000000002", household_id: household,
           task_definition_id: pickupDefinition, scheduled_date: targetDate, test_context_id: null,
-          planned_assignee_id: mama, status: "todo", revision: 7, due_at: `${targetDate}T18:20:00+09:00`, title: "お迎え",
+          planned_assignee_id: currentAssignee, status: "todo", revision: 7, due_at: `${targetDate}T18:20:00+09:00`, title: "お迎え",
         }))));
       }
       if (["task_instances", "shopping_items", "child_school_contexts", "handovers"].includes(table ?? "")) {
@@ -158,6 +161,9 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
   const rpcCalls = (rpc: string) => calls.filter((call) => call.rpc === rpc);
   const rendered = () => JSON.stringify(replies);
   const seed = (history: Array<{ role: "user" | "assistant"; text: string; actor?: string; at?: string }> = []) => {
+    targetDate = "2026-11-05";
+    eventTime = baseTime;
+    currentAssignee = mama;
     turns.splice(0, turns.length, ...history.map((turn, index) => ({
       ...turn, actor: turn.actor ?? papa, at: turn.at ?? new Date(baseTime - 120_000 + index * 1_000).toISOString(),
     })));
@@ -271,6 +277,41 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
         assertEquals(rendered().includes("2025-11-05"), false);
       });
     }
+    await t.step("the production report opens the existing pickup for the day the user wrote it", async () => {
+      seed();
+      currentAssignee = papa;
+      targetDate = "2026-12-07";
+      eventTime = Date.parse("2026-12-06T23:38:00Z");
+      await run("今日の迎えはママに変更してもらいました");
+      assertEquals(taskDates, ["eq.2026-12-07"]);
+      const [prepare] = rpcCalls("server_tx_prepare_line_transport_assignment_v1");
+      assert(prepare);
+      assertEquals([prepare.args.p_actor_id, prepare.args.p_task_id, prepare.args.p_assignee_user_id, prepare.args.p_expected_revision], [papa, task, mama, 7]);
+      assertStringIncludes(rendered(), "12/7(月) 18:20 お迎え");
+      assertStringIncludes(rendered(), "パパ → ママ（今回だけ）");
+      assertStringIncludes(rendered(), "おうちノートにも反映しますか？");
+      assertStringIncludes(rendered(), `action=lt_agreed_confirm&preview_id=${previewId}`);
+      assertEquals(modelPrompts, []);
+      assertNoGenericMutation();
+    });
+    await t.step("a pickup report already reflected in the app does not issue another confirmation", async () => {
+      seed();
+      targetDate = "2026-12-07";
+      eventTime = Date.parse("2026-12-06T23:38:00Z");
+      await run("今日の迎えはママに変更してもらいました");
+      assertStringIncludes(rendered(), "おうちノートではすでにママ担当です");
+      assertEquals(rpcCalls("server_tx_prepare_line_transport_assignment_v1"), []);
+      assertEquals(modelPrompts, []);
+      assertNoGenericMutation();
+    });
+    await t.step("an old generic card for the production report cannot create a handover", async () => {
+      seed();
+      genericActionType = "handover_create";
+      genericPending = { raw_text: "今日の迎えはママに変更してもらいました" };
+      await run("", `action=confirm_pending&pending_action_id=${pendingId}`);
+      assertNoGenericMutation();
+      assertStringIncludes(rendered(), "このカードでは送り・お迎えの担当を変更できません");
+    });
     await t.step("an invented transport title from the model cannot pass the generic creation boundary", async () => {
       seed();
       modelTitle = "お迎えをパパに変更";

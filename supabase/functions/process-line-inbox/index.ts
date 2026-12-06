@@ -1591,7 +1591,7 @@ async function refuseGenericTransportDraft(
   item: WebhookInboxItem,
   actor: LineActor,
   payload: Record<string, unknown>,
-  actionType = "task_create_once",
+  actionType: string,
 ): Promise<boolean> {
   if (!detectTransportAssignmentPending(actionType, payload, lineEventClock(item))) return false;
   await sendConfirmation(client, item, actor,
@@ -1987,9 +1987,9 @@ if (fields.action === "resolve_multi_duplicate" && fields.pending_action_id && f
     // A generic card cannot change transport. Its model-filled title/date are
     // classification evidence only, including old cards with an invented year.
     if (detectTransportAssignmentPending(pending.action_type, pending.normalized_payload, lineEventClock(item))) {
-        await sendConfirmation(client, item, actor,
-          "このカードは新しい予定の登録用で、送り・お迎えの担当は変更できません。送信・登録はしていません。「11/5のお迎えをパパに変更」のように、日付と希望の担当をもう一度送ってください。");
-        return;
+      await sendConfirmation(client, item, actor,
+        "このカードでは送り・お迎えの担当を変更できません。送信・登録はしていません。「今日のお迎えをママに変更」のように、日付と変更後の担当をもう一度送ってください。");
+      return;
     }
     const { error } = await client.rpc("server_tx_confirm_pending_action", { p_actor_id: actor.user_id, p_pending_action_id: fields.pending_action_id });
     if (error) {
@@ -2775,8 +2775,7 @@ async function handleText(
     }
     if (date.kind === "grounded") payload.scheduled_date = date.date;
   }
-  if (["request_create", "task_create_once"].includes(actionType) &&
-    await refuseGenericTransportDraft(client, item, actor, payload)) return;
+  if (await refuseGenericTransportDraft(client, item, actor, payload, actionType)) return;
   const { data: pendingData, error } = await client.rpc("server_tx_create_pending_action", {
     p_actor_id: actor.user_id,
     p_household_id: actor.household_id,
@@ -2862,8 +2861,7 @@ async function applyUnderstoodDraft(
     }
     const built = draftToPending(sourceDraft, ctx, pending.normalized_payload);
     if (!built) return false;
-    if (["request_create", "task_create_once"].includes(built.actionType) &&
-      await refuseGenericTransportDraft(client, item, actor, { ...built.payload, raw_text: opts.rawText })) return true;
+    if (await refuseGenericTransportDraft(client, item, actor, { ...built.payload, raw_text: opts.rawText }, built.actionType)) return true;
     const updated = await updateEditablePending(client, actor, pending.id, built.actionType, built.payload, pending.revision, lineEventClock(item).getTime());
     if (!updated) {
       await sendConfirmation(client, item, actor, "下書きが更新されています。最新の確認カードから編集し直してください。新しい作業やお願いは作成していません。");
@@ -2879,8 +2877,7 @@ async function applyUnderstoodDraft(
   const built = draftToPending(draft, ctx);
   if (!built) return false;
   const payload = { ...built.payload, raw_text: opts.rawText };
-  if (["request_create", "task_create_once"].includes(built.actionType) &&
-    await refuseGenericTransportDraft(client, item, actor, payload)) return true;
+  if (await refuseGenericTransportDraft(client, item, actor, payload, built.actionType)) return true;
   const { data, error } = await client.rpc("server_tx_create_pending_action", {
     p_actor_id: actor.user_id,
     p_household_id: actor.household_id,

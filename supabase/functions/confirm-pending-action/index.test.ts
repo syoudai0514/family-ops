@@ -310,6 +310,14 @@ Deno.test("PWA pending confirmation rejects generic transport cards without chan
         assertEquals(confirms().length, 1);
       },
     );
+    await t.step("an old production report cannot be confirmed as a handover", async () => {
+      actionType = "handover_create";
+      payload = { raw_text: "今日の迎えはママに変更してもらいました" };
+      const { response, data } = await run();
+      assertEquals(response.status, 400);
+      assertStringIncludes(data.error.message, "対象日のお迎え");
+      assertEquals(confirms(), []);
+    });
     await t.step(
       "ordinary requests use the original authenticated confirmation RPC",
       async () => {

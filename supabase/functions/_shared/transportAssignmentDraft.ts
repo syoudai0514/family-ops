@@ -1,5 +1,6 @@
 import {
   parseTransportAssignmentCorrection,
+  parseTransportAssignmentReport,
   parseTransportAssignmentText,
   type TransportAssignmentIntent,
 } from "./transportAssignmentIntent.ts";
@@ -17,6 +18,12 @@ export type TransportAssignmentDraft = {
 
 function nonblank(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function detectReportedChange(value: unknown, now: Date): TransportAssignmentDraft | null {
+  const text = nonblank(value);
+  const intent = text ? parseTransportAssignmentReport(text, now) : null;
+  return intent ? { intent, source: "raw", text } : null;
 }
 
 function explicitlyNonDirective(text: string): boolean {
@@ -49,6 +56,8 @@ export function detectTransportAssignmentDraft(
 ): TransportAssignmentDraft | null {
   const raw = nonblank(payload.raw_text);
   if (raw) {
+    const report = detectReportedChange(raw, now);
+    if (report) return report;
     const intent = parseTransportAssignmentText(raw, now);
     if (intent) return { intent, source: "raw", text: raw };
   }
@@ -88,6 +97,11 @@ export function detectTransportAssignmentPending(
 ): TransportAssignmentDraft | null {
   if (["task_create_once", "request_create"].includes(actionType)) {
     return detectTransportAssignmentDraft(payload, now);
+  }
+  if (actionType === "handover_create") {
+    // The old classifier sometimes saved a plain report as handover. Only the
+    // user's exact wording can block a handover, never a generated title.
+    return detectReportedChange(payload.raw_text, now);
   }
   if (
     actionType !== "line_multi_intent_review" ||
