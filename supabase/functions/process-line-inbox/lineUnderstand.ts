@@ -490,6 +490,8 @@ export function guardPlan(plan: Plan, snapshot: Snapshot, original = ""): Plan |
   const partialDates = new Set([snapshot.now.date, Number.isFinite(previousDay.getTime()) ? previousDay.toISOString().slice(0, 10) : ""]);
   const partialRefs = new Set(requested.flatMap((a) => a.type === "complete_subtask" || a.type === "record_progress" ? [a.ref] : []));
   const partialReport = rejectedPartialPlanNeedsClarification(plan, original);
+  const removalWithoutPurchase = /(?:消して|削除|外して|いらない|要らない)/u.test(original)
+    && !/(?:買った|買いました|買ってきた|買ってきました|購入した|購入しました)/u.test(original);
   for (const action of requested) {
     // A retry can observe the child that its first attempt already completed.
     // Handing the original sentence to the older completion path would use a
@@ -510,6 +512,7 @@ export function guardPlan(plan: Plan, snapshot: Snapshot, original = ""): Plan |
       continue;
     }
     if (action.type === "buy_part") {
+      if (removalWithoutPurchase) continue;
       if (!shopRefs.has(action.ref)) continue;
       // An item bought whole in the same message is not split as well.
       if (actions.some((a) => a.type === "mark_bought" && a.refs.includes(action.ref))) continue;
@@ -517,6 +520,7 @@ export function guardPlan(plan: Plan, snapshot: Snapshot, original = ""): Plan |
       continue;
     }
     if (action.type === "mark_bought") {
+      if (removalWithoutPurchase) continue;
       const split = new Set(actions.flatMap((a) => a.type === "buy_part" ? [a.ref] : []));
       const refs = [...new Set(action.refs.filter((r) => shopRefs.has(r) && !split.has(r)))];
       if (refs.length) actions.push({ ...action, refs });

@@ -127,6 +127,7 @@ import {
   type CompletionContext,
 } from "./lineCompletionReport.ts";
 import { answerShoppingList, tryHandleShoppingListQuestion } from "./lineShoppingList.ts";
+import { handleShoppingEdit, parseShoppingEdit } from "./lineShoppingEdit.ts";
 import { buildQuickShoppingAddedMessage, isQuickShoppingInput, type QuickShoppingUndoResult, quickShoppingUndoReply } from "./lineQuickShopping.ts";
 import { type DraftSpec, draftToPending, isScheduleDate, type ScheduleRange, evaluateUnderstanding, makeGeminiProvider, rejectedPartialPlanNeedsClarification, resolveUnderstandModel, runPlan, UNDERSTAND_THINKING_LEVEL, understandLineText } from "./lineUnderstand.ts";
 import type { GeminiThinkingLevel } from "../_shared/gemini.ts";
@@ -2463,6 +2464,12 @@ async function handleText(
   await clearLineRequestContext(mustCompleteContext(client, item, actor));
 
   const inputText = text;
+  const shoppingEdit = parseShoppingEdit(text);
+  if (shoppingEdit) {
+    await logLineTurn(client, actor.user_id, "user", text);
+    await handleShoppingEdit(completionContext(client, item, actor), shoppingEdit);
+    return;
+  }
   const eventClock = lineEventClock(item);
   const transportSchedule = transportScheduleInquiry(text, eventClock);
   if (transportSchedule) {

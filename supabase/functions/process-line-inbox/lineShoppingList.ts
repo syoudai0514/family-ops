@@ -135,15 +135,17 @@ async function loadRoles(ctx: ShoppingListContext): Promise<Map<string, string>>
   return roles;
 }
 
+export async function readShoppingListReply(ctx: ShoppingListContext, who: ShoppingWho): Promise<string | null> {
+  const rows = await loadShoppingRows(ctx);
+  if (!rows) return null;
+  const roles = await loadRoles(ctx);
+  return buildShoppingListReply(rows, { actorId: ctx.actorId, roles, who, link: appUrl("/shopping") });
+}
+
 /** Reads the list and answers it. Shared by the phrase parser and the AI router. */
 export async function answerShoppingList(ctx: ShoppingListContext, who: ShoppingWho): Promise<void> {
-  const rows = await loadShoppingRows(ctx);
-  if (!rows) {
-    await ctx.reply("買い物リストを読み込めませんでした。少し待ってからもう一度送ってください。");
-    return;
-  }
-  const roles = await loadRoles(ctx);
-  await ctx.reply(buildShoppingListReply(rows, { actorId: ctx.actorId, roles, who, link: appUrl("/shopping") }));
+  const text = await readShoppingListReply(ctx, who);
+  await ctx.reply(text ?? "買い物リストを読み込めませんでした。少し待ってからもう一度送ってください。");
 }
 
 /** Returns true when the message was a shopping-list question and has been answered. */
