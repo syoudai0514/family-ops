@@ -28,7 +28,7 @@ begin
   select value into item from jsonb_array_elements(items) where value->>'task_id'=manual::text;
   if (item->>'assignment_confirmed')::boolean is distinct from true or item->>'task_kind'<>'transport' then
     raise exception 'one-off transport assignment disappeared: %',item; end if;
-  perform public.server_tx_create_task(a,gen_random_uuid(),'Unrelated fixture','other',day,null,a,'whole','daytime',null);
+  perform public.server_tx_create_task(a,gen_random_uuid(),'Unrelated fixture','other',day,null,a,'whole','anytime',null);
   transport:=public.server_read_line_transport_schedule(a,day,day+6,'pickup');
   if jsonb_array_length(transport)<>2 or not transport @> '[{"leg":"pickup","assignee":"担当未確認"},{"leg":"pickup","assignee":"家族"}]'::jsonb then
     raise exception 'pickup schedule missed manual or recurring rows or disclosed tentative assignment: %',transport;
