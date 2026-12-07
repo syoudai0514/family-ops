@@ -114,6 +114,7 @@ import {
   tryHandleLineMustCompleteText,
 } from "./lineMustComplete.ts";
 import { loadLineSchedulePage, parseLineSchedulePage } from "./lineScheduleFlow.ts";
+import { loadTransportSchedule, parseTransportScheduleRefresh, refreshTransportSchedule, type TransportSchedule, transportScheduleInquiry } from "./lineTransportSchedule.ts";
 import { completeLineSubtask, recordLineProgress } from "./lineTaskProgress.ts";
 import { openSavedTaskCorrection, tryHandleSavedTaskCorrectionPostback } from "./lineSavedTaskCorrection.ts";
 import {
@@ -404,6 +405,19 @@ async function sendSchedulePage(
     console.error("process-line-inbox: schedule read failed", error instanceof Error ? error.message : "unknown");
     await sendConfirmation(client, item, actor, "予定を読み込めませんでした。少し待ってから、同じ一覧のボタンでもう一度お試しください。", menuQuickReplies());
   }
+}
+
+async function sendTransportSchedule(
+  client: SupabaseClient, item: WebhookInboxItem, actor: LineActor, range: TransportSchedule,
+): Promise<void> {
+  let text: string;
+  try {
+    text = await loadTransportSchedule(client, actor.user_id, range);
+  } catch (error) {
+    console.error("process-line-inbox: transport schedule read failed", error instanceof Error ? error.message : "unknown");
+    text = "送り迎えの予定を読み込めませんでした。少し待ってから最新の予定を表示してください。";
+  }
+  await sendConfirmation(client, item, actor, text, [refreshTransportSchedule(range)]);
 }
 
 async function tryHandleReadOnlyText(
@@ -1790,6 +1804,12 @@ async function handlePostback(
 
   if (await tryHandleSavedTaskCorrectionPostback(mustCompleteContext(client, item, actor), fields)) return;
 
+  if (fields.action === "transport_schedule") {
+    const range = parseTransportScheduleRefresh(fields);
+    if (range) await sendTransportSchedule(client, item, actor, range);
+    else await sendConfirmation(client, item, actor, "この送り迎えの一覧は開けません。日付を指定して、もう一度聞いてください。");
+    return;
+  }
   if (fields.action === "schedule_page") {
     const range = parseLineSchedulePage(fields);
     if (!range) {
@@ -2444,6 +2464,14 @@ async function handleText(
 
   const inputText = text;
   const eventClock = lineEventClock(item);
+  const transportSchedule = transportScheduleInquiry(text, eventClock);
+  if (transportSchedule) {
+    await logLineTurn(client, actor.user_id, "user", text);
+    if (transportSchedule === "invalid_date") {
+      await sendConfirmation(client, item, actor, "日付を確認できませんでした。「12/8のお迎えを教えて」のように聞いてください。");
+    } else await sendTransportSchedule(client, item, actor, transportSchedule);
+    return;
+  }
   let transportText = text;
   if (parseTransportAssignmentCorrection(text)) {
     let turns: unknown = null;

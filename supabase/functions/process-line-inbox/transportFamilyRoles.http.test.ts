@@ -107,6 +107,7 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
           case "server_tx_get_line_pending_text_edit": result = null; break;
           case "server_read_line_understand_enabled": result = aiEnabled; break;
           case "server_read_line_understand_model": result = "family-http-understand"; break;
+          case "server_read_line_transport_schedule": result = [{ date: targetDate, leg: "pickup", due_at: `${targetDate}T18:20:00+09:00`, assignee: "ママ" }]; break;
           case "server_tx_reserve_ai_call": result = true; break;
           case "server_tx_create_pending_action": result = { pending_action_id: pendingId }; break;
           case "server_tx_get_pending_action":
@@ -216,7 +217,7 @@ Deno.test("LINE family roles and contextual pickup corrections never become cale
       seed([originalDirective, { role: "assistant", text: "確認: 11/5のお迎えを父に変更" },
         { role: "assistant", text: "✓ 登録しました。Googleカレンダーにも入れます。" }]);
       await run("11/5の送り迎えおしえて");
-      assertStringIncludes(rendered(), "11/5(木)の予定");
+      assertStringIncludes(rendered(), "送り迎えの予定（11/5(木)）");
       assertEquals(rpcCalls("server_tx_prepare_line_transport_assignment_v1"), []);
       await run("だからパパに変えてって言ったじゃん");
       assertActualPickupPreview();
