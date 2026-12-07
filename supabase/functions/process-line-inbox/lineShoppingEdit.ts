@@ -1,5 +1,6 @@
 import type { LineQuickReplyAction } from "../_shared/lineMessaging.ts";
 import type { CompletionContext } from "./lineCompletionReport.ts";
+import { readShoppingListReply } from "./lineShoppingList.ts";
 
 const LIST = "買い物(?:リスト)?";
 const ADD = /(?:を|は)?[、,]?(?:追加(?:して(?:おいて|ください|下さい)?|しといて|をお願い(?:します)?)?|(?:入れて|足して)(?:おいて|ください|下さい)?)$/u;
@@ -52,6 +53,7 @@ export async function handleShoppingEdit(ctx: CompletionContext, edit: ShoppingE
   } else if (data.status === "updated") {
     const lines = [data.added.length ? `追加しました\n${data.added.map((title: string) => `・${title}`).join("\n")}` : "",
       `リストから外しました\n${data.removed.map((title: string) => `・${title}`).join("\n")}`];
-    await ctx.reply(lines.filter(Boolean).join("\n\n"), [LIST_REPLY]);
+    const list = await readShoppingListReply(ctx, "any").catch(() => null);
+    await ctx.reply([...lines, list].filter(Boolean).join("\n\n"), [LIST_REPLY]);
   }
 }

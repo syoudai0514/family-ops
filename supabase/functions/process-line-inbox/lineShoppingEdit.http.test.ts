@@ -28,6 +28,14 @@ Deno.test("LINE worker answers the production sentence with one combined receipt
     const url = new URL(input instanceof Request ? input.url : String(input));
     const body = JSON.parse(String(init?.body ?? "{}"));
     if (url.hostname === "api.line.me") { replies.push(body); return Promise.resolve(Response.json({})); }
+    if (url.pathname.endsWith("/shopping_items")) {
+      assertEquals(url.searchParams.get("household_id"), "eq.household");
+      return Promise.resolve(Response.json([
+        { title: "ペーパータオル1箱", status: "wanted", assignee_id: null },
+        { title: "サランラップ", status: "wanted", assignee_id: null },
+      ]));
+    }
+    if (url.pathname.endsWith("/household_members")) return Promise.resolve(Response.json([]));
     const rpc = url.pathname.split("/rpc/")[1];
     calls.push({ rpc, body });
     switch (rpc) {
@@ -56,6 +64,7 @@ Deno.test("LINE worker answers the production sentence with one combined receipt
     assertEquals(writes[0].body.p_remove, ["ジョアンといいビール"]);
     assertEquals(replies.length, 2);
     assertStringIncludes(JSON.stringify(replies[0]), "追加しました\\n・サランラップ\\n\\nリストから外しました\\n・ジョアン\\n・いいビール");
+    assertStringIncludes(JSON.stringify(replies[0]), "買い物リスト（2件）\\n・ペーパータオル1箱\\n・サランラップ");
   } finally {
     globalThis.fetch = fetchBefore;
     Object.defineProperty(Deno, "serve", serve);
