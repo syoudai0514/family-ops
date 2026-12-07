@@ -30,7 +30,7 @@ begin
     raise exception 'one-off transport assignment disappeared: %',item; end if;
   perform public.server_tx_create_task(a,gen_random_uuid(),'Unrelated fixture','other',day,null,a,'whole','anytime',null);
   transport:=public.server_read_line_transport_schedule(a,day,day+6,'pickup');
-  if jsonb_array_length(transport)<>2 or not transport @> '[{"leg":"pickup","assignee":"担当未確認"},{"leg":"pickup","assignee":"家族"}]'::jsonb then
+  if jsonb_array_length(transport)<>2 or not transport @> '[{"leg":"pickup","assignee":"担当未確認"},{"leg":"pickup","assignee":"ママ"}]'::jsonb then
     raise exception 'pickup schedule missed manual or recurring rows or disclosed tentative assignment: %',transport;
   end if;
   if public.server_read_line_transport_schedule(a,day,day+6,'dropoff')<>'[]'::jsonb
@@ -42,7 +42,7 @@ begin
   items:=public.server_read_line_tasks_display(a,day);
   select value into item from jsonb_array_elements(items) where value->>'task_id'=recurring::text;
   if (item->>'assignment_confirmed')::boolean is distinct from true then raise exception 'confirmed assignment hidden: %',item; end if;
-  if exists (select 1 from jsonb_array_elements(public.server_read_line_transport_schedule(a,day,day+6,'pickup')) x(row) where x.row->>'assignee' <> '家族') then
+  if exists (select 1 from jsonb_array_elements(public.server_read_line_transport_schedule(a,day,day+6,'pickup')) x(row) where x.row->>'assignee' <> 'ママ') then
     raise exception 'confirmed assignment is missing from transport schedule';
   end if;
   if has_function_privilege('anon','public.server_read_line_transport_schedule(uuid,date,date,text)','execute')
